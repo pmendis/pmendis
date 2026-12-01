@@ -1268,7 +1268,11 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     const err = checkPicks(id, sportIds, $("player-age").value, $("player-gender").value);
     if (err) { notice(err, "bad"); return; }
     const number = existing ? existing.number : nextNumber();
-    const ok = await Store.put("players", id, { name, number, ref, dept: $("player-dept").value.trim(), gender: $("player-gender").value, age: $("player-age").value, phone: $("player-phone").value.trim(), confirmed: $("player-confirmed").checked, sportIds });
+    // Keep fields the form doesn't show (acceptedAt, proposedBy); "Edit first" on a proposal counts as accepting it now
+    const prop = fromProposal ? Store.get("proposals", fromProposal) : null;
+    const keep = { ...(existing && existing.acceptedAt ? { acceptedAt: existing.acceptedAt } : {}), ...(existing && existing.proposedBy ? { proposedBy: existing.proposedBy } : {}),
+      ...(prop ? { acceptedAt: new Date().toISOString(), proposedBy: prop.proposedBy || (existing && existing.proposedBy) || "" } : {}) };
+    const ok = await Store.put("players", id, { ...keep, name, number, ref, dept: $("player-dept").value.trim(), gender: $("player-gender").value, age: $("player-age").value, phone: $("player-phone").value.trim(), confirmed: $("player-confirmed").checked, sportIds });
     if (ok && fromProposal) await Store.remove("proposals", fromProposal);
     if (ok) { notice(`${existing ? "Updated" : "Added"} ${name}.`, "ok"); resetForm("players"); }
   });
