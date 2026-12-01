@@ -350,7 +350,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
       </div>
       <div class="panel" id="review-panel" hidden>
         <h2>Proposals to review <small>Accept adds the player to the squad list as proposed (not confirmed)</small></h2>
-        <div class="row-btns" id="sum-row" hidden style="margin:0 0 10px"><button class="btn small" type="button" id="sum-img">📷 Summary image for WhatsApp</button></div>
+        <div class="row-btns" id="sum-row" hidden style="margin:0 0 10px"><select id="sum-scope" aria-label="Who to include" style="width:auto;margin-right:6px"><option value="all">Everyone</option><option value="today">Accepted today</option><option value="waiting">Waiting only</option></select><button class="btn small" type="button" id="sum-img">📷 Summary image for WhatsApp</button></div>
         <div class="table-wrap" id="review-list"></div>
       </div>
     </div>
@@ -1379,10 +1379,18 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
   }
 
   // Owner only: proposals received, as a PNG to share on WhatsApp
-  function drawSummary() {
+  const SCOPE_TITLE = { all: "PROPOSALS RECEIVED", today: "ACCEPTED TODAY", waiting: "WAITING FOR REVIEW" };
+  function summaryList(scope) {
+    const waiting = Store.list("proposals").sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || "")).map((r) => ({ ...r, st: "Waiting" }));
+    const inList = players().map((r) => ({ ...r, st: r.confirmed ? "Confirmed" : "Accepted" }));
+    const today = new Date().toDateString();
+    if (scope === "waiting") return waiting;
+    if (scope === "today") return inList.filter((r) => r.acceptedAt && new Date(r.acceptedAt).toDateString() === today).sort((a, b) => a.acceptedAt.localeCompare(b.acceptedAt));
+    return [...waiting, ...inList];
+  }
+  function drawSummary(scope) {
     // Everyone received: proposals still waiting, then players already accepted (or confirmed) into the squad list
-    const list = [...Store.list("proposals").sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || "")).map((r) => ({ ...r, st: "Waiting" })),
-      ...players().map((r) => ({ ...r, st: r.confirmed ? "Confirmed" : "Accepted" }))];
+    const list = summaryList(scope);
     const W = 1080, P = 56, c = document.createElement("canvas"), x = c.getContext("2d");
     const F = (w, z) => `${w} ${z}px "Segoe UI", Roboto, Arial, sans-serif`;
     const wrap = (t, w, f) => { x.font = f; const out = []; let line = ""; for (const word of t.split(" ")) { const tr = line ? line + " " + word : word; if (x.measureText(tr).width > w && line) { out.push(line); line = word; } else line = tr; } if (line) out.push(line); return out; };
@@ -1392,9 +1400,9 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     const H = head + rows.reduce((a, o) => a + rh(o), 0) + 110; c.width = W; c.height = H;
     x.fillStyle = "#f4f6fa"; x.fillRect(0, 0, W, H); x.fillStyle = "#0f2346"; x.fillRect(0, 0, W, head - 30);
     x.fillStyle = "#e4561b"; x.fillRect(0, head - 36, W, 6);
-    const h = house(); x.fillStyle = "#ffffff"; x.font = F(700, 30); x.fillText("PROPOSALS RECEIVED", P, 72);
+    const h = house(); x.fillStyle = "#ffffff"; x.font = F(700, 30); x.fillText(SCOPE_TITLE[scope] || SCOPE_TITLE.all, P, 72);
     x.font = F(800, 56); x.fillText((h.name || "House").toUpperCase(), P, 140);
-    x.font = F(400, 28); x.fillStyle = "#cfd8ea"; const nw = list.filter((r) => r.st === "Waiting").length; x.fillText(`${list.length} player${list.length === 1 ? "" : "s"} · ${list.length - nw} accepted · ${nw} waiting · ${new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`, P, 188);
+    x.font = F(400, 28); x.fillStyle = "#cfd8ea"; const nw = list.filter((r) => r.st === "Waiting").length; x.fillText([`${list.length} player${list.length === 1 ? "" : "s"}`, scope === "all" ? `${list.length - nw} accepted · ${nw} waiting` : ""].filter(Boolean).join(" · ") + ` · ${new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`, P, 188);
     let y = head;
     rows.forEach((o, i) => { const hgt = rh(o); x.fillStyle = "#ffffff"; x.fillRect(P - 16, y - 8, W - P * 2 + 32, hgt - 12);
       x.fillStyle = "#e4561b"; x.font = F(800, 34); x.fillText(String(i + 1), P, y + 40);
@@ -1409,7 +1417,9 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     return c;
   }
   $("sum-img").addEventListener("click", () => {
-    const c = drawSummary(), name = `proposals-${new Date().toISOString().slice(0, 10)}.png`;
+    const scope = $("sum-scope").value;
+    if (!summaryList(scope).length) { notice(scope === "today" ? "No players accepted today yet." : "Nobody to list.", "warn"); return; }
+    const c = drawSummary(scope), name = `${scope === "today" ? "accepted-today" : scope === "waiting" ? "waiting" : "proposals"}-${new Date().toISOString().slice(0, 10)}.png`;
     c.toBlob(async (b) => {
       const f = new File([b], name, { type: "image/png" });
       try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: "Proposals received" }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
@@ -1443,7 +1453,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     const match = playerByEpf(r.ref);
     const sportIds = (r.sportIds || []).filter((id) => Store.get("sports", id));
     const err = checkPicks(match ? match.id : "", sportIds, r.age, r.gender); if (err) { notice(err + " Use Edit first to adjust it.", "bad"); return; }
-    const details = { name: r.name, ref: r.ref || "", dept: r.dept || "", gender: r.gender || "", age: r.age || "", phone: r.phone || "", sportIds };
+    const details = { name: r.name, ref: r.ref || "", dept: r.dept || "", gender: r.gender || "", age: r.age || "", phone: r.phone || "", sportIds, proposedBy: r.proposedBy || "", acceptedAt: new Date().toISOString() };
     // Same EPF already in the squad list: replace that player's details and sports, keep their number and Confirmed status
     const ok = match
       ? await Store.put("players", match.id, { ...Object.fromEntries(Object.entries(match).filter(([k]) => k !== "id")), ...details })
