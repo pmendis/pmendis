@@ -116,6 +116,8 @@ button.btn.danger.armed, button.btn.danger.confirming { background: var(--bad); 
 .mine-main { min-width: 0; }
 .mine-btns { display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; }
 #review-list td.actions { white-space: normal; width: 1%; }
+.seg { display: inline-flex; } .seg .btn { border-radius: 0; margin: 0; } .seg .btn:first-child { border-radius: 8px 0 0 8px; } .seg .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.seg .btn[aria-pressed="true"] { background: var(--navy, #0f2346); color: #fff; border-color: var(--navy, #0f2346); }
 #review-list td.actions .btn { display: block; width: 100%; margin-bottom: 4px; white-space: nowrap; }
 button.btn:disabled { opacity: .5; cursor: not-allowed; }
 
@@ -383,7 +385,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
       </div>
       <div class="panel has-pop"><div class="panel-head"><h2>Sports we play</h2>
           <div class="head-tools">
-            <button class="btn small" type="button" id="sport-filter-btn" aria-expanded="false" aria-controls="sport-filter-pop">Filter sports</button>
+            <span class="seg" role="group" aria-label="Which sports to list"><button class="btn small" type="button" data-openonly="0">All sports</button><button class="btn small" type="button" data-openonly="1">Open only</button></span> <button class="btn small" type="button" id="sport-filter-btn" aria-expanded="false" aria-controls="sport-filter-pop">Filter sports</button>
             <button class="btn small" type="button" id="player-filter-btn" aria-expanded="false" aria-controls="player-filter-pop">Filter players</button>
             <button class="btn primary small" type="button" id="sport-add-btn" hidden>+ Add sport</button>
           </div></div>
@@ -397,6 +399,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
           <div class="checks" id="player-filter-list"></div>
         </div>
         <div class="filter-note" id="sport-filter-note" hidden></div>
+        <div class="filter-note" id="sport-open-note" hidden></div>
         <div class="table-wrap" id="sport-list"></div></div>
     </div>
   </section>
@@ -957,7 +960,18 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     if (!POPS.some(([b, p]) => $(p).contains(ev.target) || ev.target === $(b))) closePops();
   });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePops(); });
+  // "Open only" hides variants closed for proposals, and a sport entirely when every variant is closed (remembered per browser)
+  var openOnly = false; try { openOnly = localStorage.getItem("hs.openOnly") === "1"; } catch (e) {}
+  document.querySelectorAll("[data-openonly]").forEach((b) => b.addEventListener("click", () => setOpenOnly(b.dataset.openonly === "1")));
+  function setOpenOnly(v) { openOnly = v; try { localStorage.setItem("hs.openOnly", v ? "1" : "0"); } catch (e) {} renderSports(sports()); }
   function renderSports(S) {
+    document.querySelectorAll("[data-openonly]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.openonly === "1") === openOnly)));
+    const fullCount = groupSports(S).length, closedSports = groupSports(S).filter((g) => g.items.every((x) => x.closed)).length, closedVariants = S.filter((x) => x.closed).length;
+    const on = $("sport-open-note"); on.hidden = !openOnly || !closedVariants;
+    if (!on.hidden) { const partial = closedVariants - groupSports(S).filter((g) => g.items.every((x) => x.closed)).reduce((a, g) => a + g.items.length, 0);
+      on.innerHTML = "Open only: " + [closedSports ? `${closedSports} closed sport${closedSports === 1 ? "" : "s"}` : "", partial ? `${partial} closed variant${partial === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ") + ` hidden · <a href="#" id="open-show-all">Show all</a>`;
+      $("open-show-all").addEventListener("click", (e) => { e.preventDefault(); setOpenOnly(false); }); }
+    if (openOnly) S = S.filter((x) => !x.closed);
     const allGroups = groupSports(S); renderSportFilter(allGroups);
     if (!S.length) { $("sport-list").innerHTML = `<div class="empty">No sports yet. Add each sport your house has entered.</div>`; return; }
     const P = players();
@@ -965,7 +979,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
       .filter((g) => !sportFilter.size || sportFilter.has(groupKey(g)))
       .map((g) => ({ ...g, items: playerFilter.size ? g.items.filter((s) => P.some((p) => playerFilter.has(p.id) && (p.sportIds || []).includes(s.id))) : g.items }))
       .filter((g) => g.items.length);
-    if (!shown.length) { $("sport-list").innerHTML = `<div class="empty">No sports match this filter.</div>`; return; }
+    if (!shown.length) { $("sport-list").innerHTML = `<div class="empty">${openOnly && fullCount ? "Every sport is closed for proposals. Choose <b>All sports</b> to see them." : "No sports match this filter."}</div>`; return; }
     $("sport-list").innerHTML = `<table><thead><tr><th>Sport</th><th class="num">Squad</th><th class="num">Games</th><th></th></tr></thead><tbody>${shown.map((grp) => `<tr class="group-row"><td colspan="3"><b>${esc(grp.name)}</b> <span class="sub">${esc(typeLabel(grp.items[0].type))} · ${grp.items.length} ${grp.items.length === 1 ? "variant" : "variants"}</span></td><td class="actions">${Store.canEdit() ? `<button class="btn small" data-closegrp="${esc(groupKey(grp))}">${grp.items.every((x) => x.closed) ? "Reopen proposals" : "Close proposals"}</button> ` : ""}<button class="btn small" data-edit="sports:${esc(grp.items[0].id)}">Edit</button></td></tr>` + grp.items.map((s) => {
       const n = picked(s.id), q = +s.squad || 0, gs = games().filter((g) => g.sportId === s.id).length, open = openSportRows.has(s.id) || playerFilter.size > 0;
       const members = players().filter((p) => (p.sportIds || []).includes(s.id) && (!playerFilter.size || playerFilter.has(p.id)));
