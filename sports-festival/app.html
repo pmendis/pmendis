@@ -960,8 +960,8 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     if (!POPS.some(([b, p]) => $(p).contains(ev.target) || ev.target === $(b))) closePops();
   });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePops(); });
-  // "Open only" hides variants closed for proposals, and a sport entirely when every variant is closed (remembered per browser)
-  var openOnly = false; try { openOnly = localStorage.getItem("hs.openOnly") === "1"; } catch (e) {}
+  // "Open only" hides variants closed for proposals, and a sport entirely when every variant is closed (the default; the choice is remembered per browser)
+  var openOnly = true; try { openOnly = localStorage.getItem("hs.openOnly") !== "0"; } catch (e) {}
   document.querySelectorAll("[data-openonly]").forEach((b) => b.addEventListener("click", () => setOpenOnly(b.dataset.openonly === "1")));
   function setOpenOnly(v) { openOnly = v; try { localStorage.setItem("hs.openOnly", v ? "1" : "0"); } catch (e) {} renderSports(sports()); }
   function renderSports(S) {
