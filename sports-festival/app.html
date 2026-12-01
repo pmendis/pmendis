@@ -350,7 +350,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
       </div>
       <div class="panel" id="review-panel" hidden>
         <h2>Proposals to review <small>Accept adds the player to the squad list as proposed (not confirmed)</small></h2>
-        <div class="row-btns" id="sum-row" hidden style="margin:0 0 10px"><select id="sum-scope" aria-label="Who to include" style="width:auto;margin-right:6px"><option value="all">Everyone</option><option value="today">Accepted today</option><option value="waiting">Waiting only</option></select><button class="btn small" type="button" id="sum-img">📷 Summary image for WhatsApp</button></div>
+        <div class="row-btns" id="sum-row" hidden style="margin:0 0 10px"><select id="sum-scope" aria-label="Who to include" style="width:auto;margin-right:6px"><option value="all">Everyone</option><option value="today">Accepted today</option><option value="waiting">Waiting only</option></select><button class="btn small" type="button" id="sum-img">📷 Summary image for WhatsApp</button> <button class="btn small" type="button" id="sum-dl">⬇ Download</button></div>
         <div class="table-wrap" id="review-list"></div>
       </div>
     </div>
@@ -1416,17 +1416,20 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     x.fillStyle = "#6b7280"; x.font = F(400, 24); x.fillText("Waiting = not yet reviewed · Accepted = in squad list · Confirmed = final squad", P, H - 50);
     return c;
   }
-  $("sum-img").addEventListener("click", () => {
+  // share=true opens the phone's share sheet (WhatsApp); false always saves the PNG
+  function summaryImage(share) {
     const scope = $("sum-scope").value;
     if (!summaryList(scope).length) { notice(scope === "today" ? "No players accepted today yet." : "Nobody to list.", "warn"); return; }
     const c = drawSummary(scope), name = `${scope === "today" ? "accepted-today" : scope === "waiting" ? "waiting" : "proposals"}-${new Date().toISOString().slice(0, 10)}.png`;
     c.toBlob(async (b) => {
       const f = new File([b], name, { type: "image/png" });
-      try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: "Proposals received" }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-      const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      notice("Summary image downloaded — attach it in WhatsApp.", "ok");
+      if (share) try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: "Proposals received" }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      notice(`Saved ${name} to your downloads.`, "ok");
     }, "image/png");
-  });
+  }
+  $("sum-img").addEventListener("click", () => summaryImage(true));
+  $("sum-dl").addEventListener("click", () => summaryImage(false));
   function renderReview() {
     renderMine();
     const list = Store.list("proposals").sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
