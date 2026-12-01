@@ -742,7 +742,9 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
   const genderRank = (g) => { const i = GENDER_ORDER.indexOf(g || ""); return i < 0 ? 99 : i; };
   const nameKey = (n) => String(n || "").trim().replace(/\s+/g, " ");
   const byName = (a, b) => nameKey(a).localeCompare(nameKey(b), undefined, { sensitivity: "base", numeric: true });
-  const sports = () => Store.list("sports").sort((a, b) => byName(a.name, b.name) || genderRank(a.gender) - genderRank(b.gender) || ageRank(a.age) - ageRank(b.age));
+  // Sorted lists are cached until that collection changes (every change replaces the collection object), so repeated calls stay cheap on phones
+  const memo = (col, fn) => { const c = memo[col] || (memo[col] = {}); const src = Store.data[col]; if (c.src !== src) { c.src = src; c.v = fn(); } return c.v.slice(); };
+  const sports = () => memo("sports", () => Store.list("sports").sort((a, b) => byName(a.name, b.name) || genderRank(a.gender) - genderRank(b.gender) || ageRank(a.age) - ageRank(b.age)));
   const ageLabel = (s) => s.age || "Open";
   // Age always shown ("Open" when unrestricted); gender only when set
   const variantLabel = (s) => [s.gender, s.age || "Open"].filter(Boolean).join(" - ");
@@ -751,7 +753,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
   const genderOk = (s, playerGender) => !s.gender || s.gender === "Mixed" || (s.gender === "Men" && playerGender === "Male") || (s.gender === "Women" && playerGender === "Female");
   // Group a sorted sport list by name: [{name, items}]
   const groupSports = (S) => { const out = []; for (const s of S) { const g = out[out.length - 1]; if (g && byName(g.name, s.name) === 0) g.items.push(s); else out.push({ name: s.name, items: [s] }); } return out; };
-  const players = () => Store.list("players").sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (+a.number || 0) - (+b.number || 0));
+  const players = () => memo("players", () => Store.list("players").sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || (+a.number || 0) - (+b.number || 0)));
   const games = () => Store.list("games").sort((a, b) => (a.when || "~").localeCompare(b.when || "~"));
   const picked = (sportId, exceptPlayer) => players().filter((p) => (p.sportIds || []).includes(sportId) && p.id !== exceptPlayer).length;
   const numLabel = (p) => (house().code ? house().code.toUpperCase() + "-" : "#") + String(p.number || 0).padStart(2, "0");
