@@ -1229,7 +1229,13 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  $("sport-form").addEventListener("submit", async (ev) => {
+  // A double tap on a slow phone must not save twice (that is how duplicate sports or players appeared)
+  const guard = (fn) => async (ev) => {
+    ev.preventDefault(); const f = ev.currentTarget; if (f.dataset.busy) return;
+    f.dataset.busy = "1"; const b = f.querySelector("[type=submit]"); if (b) b.disabled = true;
+    try { await fn(ev); } finally { delete f.dataset.busy; if (b) b.disabled = false; }
+  };
+  $("sport-form").addEventListener("submit", guard(async (ev) => {
     ev.preventDefault();
     const editId = $("sport-id").value, name = $("sport-name").value.trim(); if (!name) return;
     const combos = gridBoxes().filter((i) => i.checked).map((i) => ({ gender: i.dataset.g, age: i.dataset.a }));
@@ -1255,9 +1261,9 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
       if (!(ok = await Store.put("sports", existing ? existing.id : uid(), { ...base, ...c, closed: existing ? !!existing.closed : group.length > 0 && group.every((x) => x.closed) }))) break;
     }
     if (ok) { notice(combos.length === 1 ? `Saved ${sportLabel({ name, ...combos[0] })}.` : `Saved ${name} as ${combos.length} variants.`, "ok"); resetForm("sports"); }
-  });
+  }));
 
-  $("player-form").addEventListener("submit", async (ev) => {
+  $("player-form").addEventListener("submit", guard(async (ev) => {
     ev.preventDefault();
     const existing = $("player-id").value ? Store.get("players", $("player-id").value) : null;
     const id = existing ? existing.id : uid(), name = $("player-name").value.trim(); if (!name) return;
@@ -1275,10 +1281,10 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     const ok = await Store.put("players", id, { ...keep, name, number, ref, dept: $("player-dept").value.trim(), gender: $("player-gender").value, age: $("player-age").value, phone: $("player-phone").value.trim(), confirmed: $("player-confirmed").checked, sportIds });
     if (ok && fromProposal) await Store.remove("proposals", fromProposal);
     if (ok) { notice(`${existing ? "Updated" : "Added"} ${name}.`, "ok"); resetForm("players"); }
-  });
+  }));
 
   /* ---------- Proposals (open form + editor review) ---------- */
-  $("prop-form").addEventListener("submit", async (ev) => {
+  $("prop-form").addEventListener("submit", guard(async (ev) => {
     ev.preventDefault();
     const name = $("prop-name").value.trim(), ref = $("prop-ref").value.trim(), gender = $("prop-gender").value, age = $("prop-age").value;
     if (!name || !gender || !age) { notice(t("needFields"), "bad"); return; }
@@ -1296,7 +1302,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
       resetProp();
       showDone(editId ? t("doneUpd") : t("doneSent"), editId ? t("updated", { name }) : match ? t("sentUpdate", { ref, old: match.name }) : t("sent", { name }));
     }
-  });
+  }));
   function applyLang() {
     document.querySelectorAll(".lang-switch button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
     const sec = document.querySelector('section[data-view="propose"]');
@@ -1503,7 +1509,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
     }
   });
 
-  $("game-form").addEventListener("submit", async (ev) => {
+  $("game-form").addEventListener("submit", guard(async (ev) => {
     ev.preventDefault();
     const id = $("game-id").value || uid(), sportId = $("game-sport").value;
     if (!sportId) { notice("Choose the sport for this game.", "bad"); return; }
@@ -1511,7 +1517,7 @@ body.readonly .split { grid-template-columns: minmax(0, 1fr); }
       when: $("game-when").value, venue: $("game-venue").value.trim(), status: $("game-status").value, score: $("game-score").value.trim(),
       lineup: [...$("game-lineup").querySelectorAll("input:checked")].map((i) => i.value) });
     if (ok) { notice("Game saved.", "ok"); resetForm("games"); }
-  });
+  }));
 
   /* ---------- Export / backup ---------- */
   async function saveFile(filename, text, type) {
